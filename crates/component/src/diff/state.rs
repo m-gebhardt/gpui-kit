@@ -1555,12 +1555,28 @@ impl DiffState {
         }
     }
 
-    /// Rebuilds rows and restores the source line at the top of the viewport.
+    /// Rebuilds rows and restores the row at the top of the viewport: a
+    /// file's header as itself, any other row by its source line, each as
+    /// far into it as it was scrolled.
     fn rebuild_at_anchor(&mut self) {
-        let anchor = self.row_position(self.list.logical_scroll_top().item_ix);
+        let top = self.list.logical_scroll_top();
+        // A header anchored by its first line would land flush with the top,
+        // under the pinned copy of itself, hiding that line.
+        let header = match self.rows.get(top.item_ix) {
+            Some(DisplayRow::File(file)) => Some(*file),
+            _ => None,
+        };
+        let anchor = self.row_position(top.item_ix);
         self.rebuild(false);
-        if let Some(anchor) = anchor {
-            self.reveal_line(&anchor);
+        let item_ix = match header {
+            Some(file) => self.header_rows.get(file).copied(),
+            None => anchor.and_then(|anchor| self.source_row(&anchor)),
+        };
+        if let Some(item_ix) = item_ix {
+            self.list.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: top.offset_in_item,
+            });
         }
     }
 
