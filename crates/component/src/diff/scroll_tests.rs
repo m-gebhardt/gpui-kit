@@ -109,6 +109,37 @@ fn a_revealed_line_lands_below_the_pinned_header(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn folding_a_file_below_keeps_the_header_at_the_top_in_place(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let text = (0..20).map(|ix| format!("line {ix}\n")).collect::<String>();
+    let edited = text.replace("line 3", "line three");
+    let state = cx.new(|cx| {
+        DiffState::new(
+            [
+                fixture::modified("first.txt", &text, &edited),
+                fixture::modified("second.txt", &text, &edited),
+            ],
+            cx,
+        )
+    });
+    let (_, cx) = cx.add_window_view({
+        let state = state.clone();
+        move |_, _| Host { state }
+    });
+    for _ in 0..3 {
+        draw(cx);
+    }
+
+    state.update(cx, |state, cx| {
+        state.set_file_collapsed("second.txt", true, cx)
+    });
+    draw(cx);
+
+    let top = cx.update(|_, cx| state.read(cx).list().logical_scroll_top());
+    assert_eq!((top.item_ix, top.offset_in_item), (0, px(0.)));
+}
+
+#[gpui::test]
 fn the_top_visible_line_skips_the_rows_without_the_side(cx: &mut TestAppContext) {
     let (state, cx) = long_patch(cx);
     // Every pair changed, so the rows are the file header, all 300
